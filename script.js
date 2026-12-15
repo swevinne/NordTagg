@@ -16,6 +16,33 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && nav.classList.conta
 const here = new IntersectionObserver(es => es.forEach(e => { const a = $(`nav a[href="#${e.target.id}"]`); if (a) e.isIntersecting ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'); }), { rootMargin: '-50% 0px -50% 0px' });
 $$('main > section').forEach(s => here.observe(s));
 
+// Mjuk scroll för mushjul: sidan glider mot målet i stället för att hoppa ett steg i taget.
+// Styrplatta, pekskärm, tangenter och rullningslist sköter webbläsaren själv.
+if (!still) {
+  let goal = 0, pos = 0, last = 0, gliding = false;
+  const limit = () => document.documentElement.scrollHeight - innerHeight, stop = () => { gliding = false; };
+  const glide = now => {
+    if (!gliding) return;
+    if (Math.abs(scrollY - pos) > 3) return stop();            // något annat flyttade sidan, släpp taget
+    pos += (goal - pos) * (1 - Math.exp(-Math.min(50, now - last) / 110)); last = now;
+    if (Math.abs(goal - pos) < .4) { pos = goal; stop(); }
+    scrollTo({ top: pos, behavior: 'instant' });
+    if (gliding) requestAnimationFrame(glide);
+  };
+  addEventListener('wheel', e => {
+    const step = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaMode === 2 ? e.deltaY * innerHeight : e.deltaY;
+    const mouse = e.deltaMode || (Math.abs(step) >= 50 && e.wheelDeltaY % 120 === 0);
+    if (e.ctrlKey || e.shiftKey || !step || e.defaultPrevented) return;
+    const box = e.target.closest('textarea');
+    if (box && box.scrollHeight > box.clientHeight) return;
+    if (!mouse) return stop();
+    e.preventDefault();
+    if (!gliding) { pos = goal = scrollY; last = performance.now(); gliding = true; requestAnimationFrame(glide); }
+    goal = Math.min(limit(), Math.max(0, goal + step));
+  }, { passive: false });
+  ['pointerdown', 'keydown', 'touchstart', 'resize'].forEach(n => addEventListener(n, stop, { passive: true }));
+}
+
 // Skissen: en kopia av exempelsidan, ritad i streck
 const view = $('.view'), wire = $('.site').cloneNode(true), scan = document.createElement('div');
 wire.classList.add('wire'); $('.screen').append($('.site').cloneNode(true)); scan.className = 'scan'; view.prepend(wire); view.append(scan);
