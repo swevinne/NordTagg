@@ -46,12 +46,17 @@ void main(){
   };
   const orbs = [...document.querySelectorAll('[data-orb]')].map(el => ({ el, look: LOOK[el.dataset.orb] }));
   const ease = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); }, mix = (a, b, t) => a + (b - a) * t;
-  let W, H, D, last = '';
-  const size = () => { D = Math.min(devicePixelRatio || 1, 1.5); W = innerWidth; H = innerHeight; cv.width = W * D; cv.height = H * D; gl.viewport(0, 0, cv.width, cv.height); last = ''; };
+  // Upplösningen sänks stegvis om datorn inte hinner med (sankHimmel anropas från script.js)
+  const info = gl.getExtension('WEBGL_debug_renderer_info'), soft = info && /swiftshader|software|basic render|llvmpipe/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+  let W, H, D, last = '', q = soft ? .35 : 1, drawn = 0, lastY = -1;
+  const size = () => { W = innerWidth; H = innerHeight; D = Math.min(devicePixelRatio || 1, 1.5, Math.sqrt(2.8e6 / (W * H))) * q; cv.width = W * D; cv.height = H * D; gl.viewport(0, 0, cv.width, cv.height); last = ''; };
   addEventListener('resize', size); size();
+  window.sankHimmel = () => { if (q > .3) { q *= .7; size(); } };
   const t0 = performance.now();
   function frame(now) {
     const t = Math.max(0, now - t0) / 1000, y = scrollY;
+    if (y === lastY && now - drawn < 15 && last) return;      // står sidan still räcker 60 bilder i sekunden
+    lastY = y; drawn = now;
     const at = orbs.map((o, i) => { const r = o.el.getBoundingClientRect(), cy = r.top + r.height / 2; return { x: r.left + r.width / 2, y: cy, r: r.width / 2, home: i ? cy + y - H * .42 : 0, look: o.look }; });
     const [ring, planet, sun] = at, v = {};
     let alpha;
@@ -66,13 +71,14 @@ void main(){
       alpha = 1 - ease(sun.home + H * .35, sun.home + H * .85, y);
     }
     if (!still && y < H) { const g = ease(0, 2.1, t), o = 1 - Math.pow(1 - g, 2); v.r *= mix(1.35, 1, o); v.y -= ring.r * .35 * (1 - o); alpha *= g; }
-    requestAnimationFrame(frame);
     const key = [v.x, v.y, v.r, alpha].join();
     if ((still || alpha < .004) && key === last) return;
     last = key;
+    cv.style.visibility = alpha < .004 ? 'hidden' : '';
+    if (alpha < .004) return;
     gl.uniform2f(U.C, v.x * D, (H - v.y) * D); gl.uniform1f(U.R, v.r * D); gl.uniform1f(U.T, still ? 3 : t); gl.uniform1f(U.A, alpha);
     for (const n of ['ring', 'rim', 'flare', 'comet', 'arcs', 'ang']) gl.uniform1f(U[n], v[n]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
-  requestAnimationFrame(frame);
+  window.ritaHimmel = frame;
 })();
